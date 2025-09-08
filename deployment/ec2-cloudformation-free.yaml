@@ -1,0 +1,146 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Free Tier EC2 instance for Playwright MCP Server (t2.micro)'
+
+Parameters:
+  KeyPairName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: Name of an existing EC2 KeyPair to enable SSH access
+    Default: mcp-playwright-key
+  
+  InstanceType:
+    Type: String
+    Description: EC2 instance type (t2.micro for free tier)
+    Default: t2.micro
+    AllowedValues:
+      - t2.micro
+
+Resources:
+  # S3 Bucket for setup script (moved to avoid circular dependency)
+  SetupScriptBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${AWS::StackName}-setup-scripts-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  # Security Group for Playwright MCP Server
+  PlaywrightMCPSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for Playwright MCP Server (Free Tier)
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+          Description: SSH access
+        - IpProtocol: tcp
+          FromPort: 3000
+          ToPort: 3000
+          CidrIp: 0.0.0.0/0
+          Description: Playwright MCP Server HTTP
+      Tags:
+        - Key: Name
+          Value: PlaywrightMCP-SecurityGroup-Free
+
+  # IAM Role for EC2 instance
+  PlaywrightMCPRole:
+    Type: AWS::IAM::Role
+    DependsOn: SetupScriptBucket
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+      Policies:
+        - PolicyName: S3AccessPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub '${SetupScriptBucket}/*'
+      Tags:
+        - Key: Name
+          Value: PlaywrightMCP-Role-Free
+
+  # Instance Profile
+  PlaywrightMCPInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    DependsOn: PlaywrightMCPRole
+    Properties:
+      Roles:
+        - !Ref PlaywrightMCPRole
+
+  # EC2 Instance (Free Tier)
+  PlaywrightMCPInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: ami-0c02fb55956c7d316  # Ubuntu 22.04 LTS
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyPairName
+      SecurityGroupIds:
+        - !Ref PlaywrightMCPSecurityGroup
+      IamInstanceProfile: !Ref PlaywrightMCPInstanceProfile
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          apt-get update
+          apt-get install -y awscli
+          
+          # Wait for instance to be fully ready
+          sleep 30
+          
+          # Download and run setup script
+          aws s3 cp s3://${SetupScriptBucket}/ec2-setup-free.sh /tmp/ec2-setup-free.sh
+          chmod +x /tmp/ec2-setup-free.sh
+          /tmp/ec2-setup-free.sh
+          
+          # Signal completion
+          /opt/aws/bin/cfn-signal -e $? --stack ${AWS::StackName} --resource PlaywrightMCPInstance --region ${AWS::Region}
+      Tags:
+        - Key: Name
+          Value: PlaywrightMCP-Server-Free
+        - Key: Purpose
+          Value: QA-Automation-Free-Tier
+        - Key: Cost
+          Value: Free
+
+Outputs:
+  PlaywrightMCPInstanceId:
+    Description: EC2 Instance ID (Free Tier)
+    Value: !Ref PlaywrightMCPInstance
+    Export:
+      Name: !Sub '${AWS::StackName}-InstanceId'
+
+  PlaywrightMCPPublicIP:
+    Description: Public IP address of the EC2 instance
+    Value: !GetAtt PlaywrightMCPInstance.PublicIp
+    Export:
+      Name: !Sub '${AWS::StackName}-PublicIP'
+
+  PlaywrightMCPEndpoint:
+    Description: Playwright MCP Server endpoint
+    Value: !Sub 'http://${PlaywrightMCPInstance.PublicIp}:3000'
+    Export:
+      Name: !Sub '${AWS::StackName}-Endpoint'
+
+  SetupScriptBucket:
+    Description: S3 bucket containing setup scripts
+    Value: !Ref SetupScriptBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-SetupBucket'
+
+  CostInfo:
+    Description: Cost information
+    Value: "FREE - AWS Free Tier (t2.micro for 12 months)"        

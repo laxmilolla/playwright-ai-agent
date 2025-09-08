@@ -1,0 +1,94 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# AWS & Security - CRITICAL
+.aws/
+*.pem
+*.ppk
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+
+# Environment & Config
+.env
+.env.local
+.env.production
+.env.staging
+config.json
+secrets.json
+credentials.json
+*.config
+
+# API Keys & Tokens
+*secret*
+*password*
+*credential*
+*token*
+*api_key*
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+
+# Backup files
+*.backup
+*.bak
+
+# Deployment artifacts
+*.zip
+*.tar.gz
+*.tar
+
+# Local development
+local/
+dev/
+test-local/
+
+# Security - Additional patterns
+*secret*
+*password*
+*credential*
+*token*
+*api_key*
+*private*
+*sensitive*
+
+# AWS specific
+aws-credentials
+aws-config
+.aws/credentials
+.aws/config
+
+# Browserless API key
+BROWSERLESS_API_KEY=*
+
+# Any files with keys in the name
+*key*
+*secret*
+*credential*
+*token*
